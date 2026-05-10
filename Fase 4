@@ -1,0 +1,859 @@
+# ---------------------------------------------------------
+# Sistema Integral de Gestión - Software FJ
+# Universidad Nacional Abierta y a Distancia - UNAD
+# Curso: Programación - Código: 213023
+# Fase 4 - Ejercicio 1
+# ---------------------------------------------------------
+# Integrantes:
+# Juan Sebastian Marin
+# Omar Gabriel Benitez
+# Santiago Arana Mosquera
+# Brayan Estiven Tulande
+# Nombre compañero 5
+# ---------------------------------------------------------
+
+# ---------------------------------------------------------
+# IMPORTACIÓN DE LIBRERÍAS
+# ---------------------------------------------------------
+
+from abc import ABC, abstractmethod
+from datetime import datetime
+import logging
+import os
+
+
+# ---------------------------------------------------------
+# CONFIGURACIÓN DEL SISTEMA DE LOGS
+# ---------------------------------------------------------
+
+CARPETA = os.path.dirname(os.path.abspath(__file__))
+RUTA_LOG = os.path.join(CARPETA, "logs.txt")
+
+logging.basicConfig(
+    filename=RUTA_LOG,
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    encoding="utf-8"
+)
+
+logger = logging.getLogger("SoftwareFJ")
+
+
+# ---------------------------------------------------------
+# FUNCIÓN PARA REGISTRAR EVENTOS Y ERRORES
+# ---------------------------------------------------------
+
+def registrar_log(mensaje, nivel="INFO"):
+
+    if nivel == "INFO":
+        logger.info(mensaje)
+
+    elif nivel == "ERROR":
+        logger.error(mensaje)
+
+    elif nivel == "WARNING":
+        logger.warning(mensaje)
+
+    else:
+        logger.debug(mensaje)
+
+    print(f"[{nivel}] {mensaje}")
+
+
+# ---------------------------------------------------------
+# EXCEPCIONES PERSONALIZADAS
+# ---------------------------------------------------------
+
+class ErrorSistema(Exception):
+    pass
+
+
+class ErrorCliente(ErrorSistema):
+    pass
+
+
+class ErrorServicio(ErrorSistema):
+    pass
+
+
+class ErrorReserva(ErrorSistema):
+    pass
+
+
+class ErrorCosto(ErrorSistema):
+    pass
+
+
+class ErrorDuracion(ErrorSistema):
+    pass
+
+
+# ---------------------------------------------------------
+# CLASE ABSTRACTA GENERAL DEL SISTEMA
+# ---------------------------------------------------------
+
+class EntidadSistema(ABC):
+
+    contador = 0
+
+    def __init__(self, nombre):
+
+        EntidadSistema.contador += 1
+
+        self._id = EntidadSistema.contador
+        self._nombre = nombre
+        self._fecha_creacion = datetime.now()
+
+    @property
+    def id(self):
+        return self._id
+
+    @property
+    def nombre(self):
+        return self._nombre
+
+    @property
+    def fecha_creacion(self):
+        return self._fecha_creacion
+
+    @abstractmethod
+    def descripcion(self):
+        pass
+
+    @abstractmethod
+    def validar(self):
+        pass
+
+    def __str__(self):
+        return self.descripcion()
+
+
+# ---------------------------------------------------------
+# CLASE CLIENTE
+# ---------------------------------------------------------
+
+class Cliente(EntidadSistema):
+
+    def __init__(self, nombre, identificacion):
+
+        # Validaciones robustas
+        if not nombre.strip():
+            raise ErrorCliente("El nombre no puede estar vacío")
+
+        if len(nombre.strip()) < 3:
+            raise ErrorCliente("El nombre debe tener mínimo 3 caracteres")
+
+        if not identificacion.strip():
+            raise ErrorCliente("La identificación no puede estar vacía")
+
+        if not identificacion.isdigit():
+            raise ErrorCliente("La identificación debe contener solo números")
+
+        super().__init__(nombre)
+
+        # Encapsulación
+        self.__identificacion = identificacion
+        self._reservas = []
+
+        registrar_log(f"Cliente registrado correctamente: {nombre}")
+
+    @property
+    def identificacion(self):
+        return self.__identificacion
+
+    def agregar_reserva(self, reserva):
+        self._reservas.append(reserva)
+
+    def listar_reservas(self):
+        return self._reservas
+
+    def descripcion(self):
+
+        return (
+            f"Cliente [{self._id}] | "
+            f"Nombre: {self._nombre} | "
+            f"ID: {self.__identificacion}"
+        )
+
+    def validar(self):
+
+        return (
+            self._nombre != "" and
+            self.__identificacion != ""
+        )
+
+
+# ---------------------------------------------------------
+# CLASE ABSTRACTA SERVICIO
+# ---------------------------------------------------------
+
+class Servicio(EntidadSistema):
+
+    IVA = 0.19
+
+    def __init__(self, nombre, costo_base):
+
+        if costo_base <= 0:
+            raise ErrorCosto(
+                "El costo base debe ser mayor a cero"
+            )
+
+        super().__init__(nombre)
+
+        self._costo_base = costo_base
+        self._disponible = True
+
+    @property
+    def disponible(self):
+        return self._disponible
+
+    @disponible.setter
+    def disponible(self, valor):
+        self._disponible = valor
+
+    def verificar_disponibilidad(self):
+
+        if not self._disponible:
+            raise ErrorServicio(
+                "El servicio no se encuentra disponible"
+            )
+
+    # ---------------------------------------------------------
+    # MÉTODO SOBRECARGADO (SIMULADO CON PARÁMETROS OPCIONALES)
+    # ---------------------------------------------------------
+
+    def calcular_costo(self, tiempo, descuento=0, iva=False):
+
+        if tiempo <= 0:
+            raise ErrorDuracion(
+                "El tiempo debe ser mayor a cero"
+            )
+
+        if descuento < 0 or descuento > 1:
+            raise ErrorCosto(
+                "El descuento debe estar entre 0 y 1"
+            )
+
+        total = self._costo_base * tiempo
+
+        total = total - (total * descuento)
+
+        if iva:
+            total = total * (1 + self.IVA)
+
+        return round(total, 2)
+
+    @abstractmethod
+    def descripcion(self):
+        pass
+
+    def validar(self):
+        return self._costo_base > 0
+
+
+# ---------------------------------------------------------
+# CLASE SALA
+# ---------------------------------------------------------
+
+class Sala(Servicio):
+
+    def __init__(self, nombre, costo_base, capacidad):
+
+        if capacidad <= 0:
+            raise ErrorServicio(
+                "La capacidad debe ser mayor a cero"
+            )
+
+        super().__init__(nombre, costo_base)
+
+        self.__capacidad = capacidad
+
+    @property
+    def capacidad(self):
+        return self.__capacidad
+
+    # Polimorfismo
+    def calcular_costo(
+        self,
+        tiempo,
+        descuento=0,
+        iva=False,
+        asistentes=1
+    ):
+
+        if asistentes > self.__capacidad:
+            raise ErrorReserva(
+                "Capacidad excedida en la sala"
+            )
+
+        total = super().calcular_costo(
+            tiempo,
+            descuento,
+            iva
+        )
+
+        # Recargo del 10%
+        if asistentes > self.__capacidad / 2:
+            total *= 1.10
+
+        return round(total, 2)
+
+    def descripcion(self):
+
+        return (
+            f"Sala [{self._id}] | "
+            f"{self._nombre} | "
+            f"Capacidad: {self.__capacidad}"
+        )
+
+
+# ---------------------------------------------------------
+# CLASE EQUIPO
+# ---------------------------------------------------------
+
+class Equipo(Servicio):
+
+    def __init__(self, nombre, costo_base, stock):
+
+        if stock < 0:
+            raise ErrorServicio(
+                "El stock no puede ser negativo"
+            )
+
+        super().__init__(nombre, costo_base)
+
+        self.__stock = stock
+
+    @property
+    def stock(self):
+        return self.__stock
+
+    # Polimorfismo
+    def calcular_costo(
+        self,
+        tiempo,
+        descuento=0,
+        iva=False,
+        cantidad=1
+    ):
+
+        if cantidad > self.__stock:
+            raise ErrorReserva(
+                "No hay suficiente stock disponible"
+            )
+
+        total = super().calcular_costo(
+            tiempo,
+            descuento,
+            iva
+        )
+
+        total *= cantidad
+
+        # Recargo del 20%
+        total *= 1.20
+
+        return round(total, 2)
+
+    def descripcion(self):
+
+        return (
+            f"Equipo [{self._id}] | "
+            f"{self._nombre} | "
+            f"Stock: {self.__stock}"
+        )
+
+
+# ---------------------------------------------------------
+# CLASE ASESORÍA
+# ---------------------------------------------------------
+
+class Asesoria(Servicio):
+
+    def __init__(self, nombre, costo_base, nivel):
+
+        if nivel < 1 or nivel > 5:
+            raise ErrorServicio(
+                "El nivel debe estar entre 1 y 5"
+            )
+
+        super().__init__(nombre, costo_base)
+
+        self.__nivel = nivel
+
+    @property
+    def nivel(self):
+        return self.__nivel
+
+    # Polimorfismo
+    def calcular_costo(
+        self,
+        tiempo,
+        descuento=0,
+        iva=False
+    ):
+
+        total = super().calcular_costo(
+            tiempo,
+            descuento,
+            iva
+        )
+
+        # Incremento por nivel experto
+        total *= (1 + (self.__nivel * 0.10))
+
+        return round(total, 2)
+
+    def descripcion(self):
+
+        return (
+            f"Asesoría [{self._id}] | "
+            f"{self._nombre} | "
+            f"Nivel experto: {self.__nivel}"
+        )
+
+
+# ---------------------------------------------------------
+# CLASE RESERVA
+# ---------------------------------------------------------
+
+class Reserva(EntidadSistema):
+
+    ESTADOS = [
+        "Pendiente",
+        "Confirmada",
+        "Cancelada",
+        "Procesada"
+    ]
+
+    def __init__(
+        self,
+        cliente,
+        servicio,
+        tiempo,
+        **parametros
+    ):
+
+        nombre = f"Reserva-{cliente.nombre}"
+
+        super().__init__(nombre)
+
+        if tiempo <= 0:
+            raise ErrorReserva(
+                "El tiempo debe ser mayor a cero"
+            )
+
+        self.__cliente = cliente
+        self.__servicio = servicio
+        self.__tiempo = tiempo
+        self.__estado = "Pendiente"
+        self.__costo = 0
+        self.__parametros = parametros
+
+        registrar_log("Reserva creada correctamente")
+
+    @property
+    def estado(self):
+        return self.__estado
+
+    @property
+    def cliente(self):
+        return self.__cliente
+
+    @property
+    def servicio(self):
+        return self.__servicio
+
+    @property
+    def costo(self):
+        return self.__costo
+
+    # ---------------------------------------------------------
+    # CONFIRMAR RESERVA
+    # ---------------------------------------------------------
+
+    def confirmar(
+        self,
+        descuento=0,
+        iva=False
+    ):
+
+        try:
+
+            self.__servicio.verificar_disponibilidad()
+
+            self.__costo = self.__servicio.calcular_costo(
+                self.__tiempo,
+                descuento,
+                iva,
+                **self.__parametros
+            )
+
+            self.__estado = "Confirmada"
+
+            self.__cliente.agregar_reserva(self)
+
+        except Exception as e:
+
+            self.__estado = "Cancelada"
+
+            registrar_log(str(e), "ERROR")
+
+            # Encadenamiento de excepciones
+            raise ErrorReserva(
+                "Error al confirmar la reserva"
+            ) from e
+
+        else:
+
+            registrar_log(
+                f"Reserva confirmada correctamente "
+                f"con costo ${self.__costo}"
+            )
+
+        finally:
+
+            registrar_log(
+                f"Proceso de confirmación finalizado "
+                f"Estado: {self.__estado}"
+            )
+
+    # ---------------------------------------------------------
+    # CANCELAR RESERVA
+    # ---------------------------------------------------------
+
+    def cancelar(self, motivo="No especificado"):
+
+        try:
+
+            if self.__estado == "Procesada":
+                raise ErrorReserva(
+                    "No se puede cancelar una reserva procesada"
+                )
+
+            self.__estado = "Cancelada"
+
+        except Exception as e:
+
+            registrar_log(str(e), "ERROR")
+
+            raise
+
+        else:
+
+            registrar_log(
+                f"Reserva cancelada. Motivo: {motivo}",
+                "WARNING"
+            )
+
+    # ---------------------------------------------------------
+    # PROCESAR RESERVA
+    # ---------------------------------------------------------
+
+    def procesar(self):
+
+        if self.__estado != "Confirmada":
+
+            raise ErrorReserva(
+                "Solo se pueden procesar reservas confirmadas"
+            )
+
+        self.__estado = "Procesada"
+
+        registrar_log("Reserva procesada correctamente")
+
+    def descripcion(self):
+
+        return (
+            f"Reserva [{self._id}] | "
+            f"Cliente: {self.__cliente.nombre} | "
+            f"Servicio: {self.__servicio.nombre} | "
+            f"Estado: {self.__estado} | "
+            f"Costo: ${self.__costo}"
+        )
+
+    def validar(self):
+
+        return (
+            self.__cliente is not None and
+            self.__servicio is not None and
+            self.__tiempo > 0
+        )
+
+
+# ---------------------------------------------------------
+# CLASE GESTOR DEL SISTEMA
+# ---------------------------------------------------------
+
+class GestorSistema:
+
+    def __init__(self):
+
+        self.__clientes = []
+        self.__servicios = []
+        self.__reservas = []
+
+        registrar_log("Sistema iniciado correctamente")
+
+    # ---------------------------------------------------------
+    # GESTIÓN DE CLIENTES
+    # ---------------------------------------------------------
+
+    def agregar_cliente(self, cliente):
+
+        self.__clientes.append(cliente)
+
+    # ---------------------------------------------------------
+    # GESTIÓN DE SERVICIOS
+    # ---------------------------------------------------------
+
+    def agregar_servicio(self, servicio):
+
+        self.__servicios.append(servicio)
+
+    # ---------------------------------------------------------
+    # GESTIÓN DE RESERVAS
+    # ---------------------------------------------------------
+
+    def agregar_reserva(self, reserva):
+
+        self.__reservas.append(reserva)
+
+    # ---------------------------------------------------------
+    # REPORTES
+    # ---------------------------------------------------------
+
+    def mostrar_clientes(self):
+
+        print("\nCLIENTES REGISTRADOS")
+
+        for cliente in self.__clientes:
+            print(cliente.descripcion())
+
+    def mostrar_servicios(self):
+
+        print("\nSERVICIOS DISPONIBLES")
+
+        for servicio in self.__servicios:
+            print(servicio.descripcion())
+
+    def mostrar_reservas(self):
+
+        print("\nRESERVAS DEL SISTEMA")
+
+        for reserva in self.__reservas:
+            print(reserva.descripcion())
+
+
+# ---------------------------------------------------------
+# FUNCIÓN PRINCIPAL DE SIMULACIÓN
+# ---------------------------------------------------------
+
+def simulacion():
+
+    sistema = GestorSistema()
+
+    try:
+
+        print("\nOPERACIÓN 1")
+        c1 = Cliente("Juan", "12345")
+        sistema.agregar_cliente(c1)
+
+        print("\nOPERACIÓN 2")
+        c2 = Cliente("Maria", "67890")
+        sistema.agregar_cliente(c2)
+
+        print("\nOPERACIÓN 3")
+        try:
+            c3 = Cliente("", "11111")
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        print("\nOPERACIÓN 4")
+        try:
+            c4 = Cliente("Pedro", "ABC")
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        print("\nOPERACIÓN 5")
+        sala = Sala(
+            "Sala Principal",
+            100,
+            20
+        )
+
+        equipo = Equipo(
+            "Computador",
+            50,
+            5
+        )
+
+        asesoria = Asesoria(
+            "Asesoría Cloud",
+            200,
+            4
+        )
+
+        sistema.agregar_servicio(sala)
+        sistema.agregar_servicio(equipo)
+        sistema.agregar_servicio(asesoria)
+
+        print("\nOPERACIÓN 6")
+        try:
+            servicio_malo = Sala(
+                "Sala Mala",
+                -50,
+                10
+            )
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        print("\nOPERACIÓN 7")
+        r1 = Reserva(
+            c1,
+            sala,
+            2,
+            asistentes=10
+        )
+
+        sistema.agregar_reserva(r1)
+
+        try:
+            r1.confirmar(
+                descuento=0.10,
+                iva=True
+            )
+
+        except ErrorReserva as e:
+            registrar_log(str(e), "ERROR")
+
+        else:
+            print("Reserva confirmada exitosamente")
+
+        print("\nOPERACIÓN 8")
+        r2 = Reserva(
+            c2,
+            equipo,
+            3,
+            cantidad=2
+        )
+
+        sistema.agregar_reserva(r2)
+
+        r2.confirmar()
+
+        print("\nOPERACIÓN 9")
+        try:
+
+            r3 = Reserva(
+                c1,
+                sala,
+                2,
+                asistentes=30
+            )
+
+            sistema.agregar_reserva(r3)
+
+            r3.confirmar()
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        print("\nOPERACIÓN 10")
+
+        sala.disponible = False
+
+        try:
+
+            r4 = Reserva(
+                c2,
+                sala,
+                1,
+                asistentes=5
+            )
+
+            sistema.agregar_reserva(r4)
+
+            r4.confirmar()
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        print("\nOPERACIÓN 11")
+        r2.cancelar(
+            "Cambio de fecha solicitado"
+        )
+
+        print("\nOPERACIÓN 12")
+        try:
+            r1.procesar()
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        print("\nOPERACIÓN 13")
+        try:
+            r2.procesar()
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        print("\nOPERACIÓN 14")
+        try:
+
+            r5 = Reserva(
+                c1,
+                asesoria,
+                -1
+            )
+
+        except Exception as e:
+            registrar_log(str(e), "ERROR")
+
+        # ---------------------------------------------------------
+        # DEMOSTRACIÓN DE POLIMORFISMO
+        # ---------------------------------------------------------
+
+        print("\nDEMOSTRACIÓN DE POLIMORFISMO")
+
+        servicios = [sala, equipo, asesoria]
+
+        for servicio in servicios:
+
+            print(
+                f"{servicio.nombre} -> "
+                f"${servicio.calcular_costo(2)}"
+            )
+
+        # ---------------------------------------------------------
+        # REPORTES FINALES
+        # ---------------------------------------------------------
+
+        sistema.mostrar_clientes()
+        sistema.mostrar_servicios()
+        sistema.mostrar_reservas()
+
+    except Exception as e:
+
+        registrar_log(str(e), "ERROR")
+
+    finally:
+
+        print("\nSimulación finalizada correctamente")
+        print(f"Logs guardados en: {RUTA_LOG}")
+
+
+# ---------------------------------------------------------
+# EJECUCIÓN PRINCIPAL DEL PROGRAMA
+# ---------------------------------------------------------
+
+if __name__ == "__main__":
+
+    print("=" * 60)
+    print(" SISTEMA INTEGRAL DE GESTIÓN - SOFTWARE FJ ")
+    print("=" * 60)
+
+    simulacion()
